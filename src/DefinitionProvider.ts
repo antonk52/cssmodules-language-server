@@ -1,4 +1,5 @@
 import path from 'path';
+import {pathToFileURL} from 'url';
 import {
     type Hover,
     Location,
@@ -12,13 +13,12 @@ import {
     type CamelCaseValues,
     type Classname,
     filePathToClassnameDict,
-    findImportPath,
+    findClassReference,
     genImportRegExp,
     getCurrentDirFromUri,
     getEOL,
     getPosition,
     getTransformer,
-    getWords,
     isImportLineMatch,
     stringifyClassname,
 } from './utils';
@@ -66,17 +66,16 @@ export class CSSModulesDefinitionProvider {
         }
         const currentDir = getCurrentDirFromUri(textdocument.uri);
 
-        const words = getWords(currentLine, position);
-        if (words === null) {
+        const reference = findClassReference(
+            textdocument,
+            currentLine,
+            position,
+            currentDir,
+        );
+        if (!reference) {
             return null;
         }
-
-        const [obj, field] = words;
-
-        const importPath = findImportPath(fileContent, obj, currentDir);
-        if (importPath === '') {
-            return null;
-        }
+        const {importPath, field} = reference;
 
         const dict = await filePathToClassnameDict(
             importPath,
@@ -113,8 +112,15 @@ export class CSSModulesDefinitionProvider {
         }
         const currentDir = getCurrentDirFromUri(textdocument.uri);
 
+        const reference = findClassReference(
+            textdocument,
+            currentLine,
+            position,
+            currentDir,
+        );
         const matches = genImportRegExp('(\\S+)').exec(currentLine);
         if (
+            !reference &&
             matches &&
             isImportLineMatch(currentLine, matches, position.character)
         ) {
@@ -123,20 +129,13 @@ export class CSSModulesDefinitionProvider {
                 Position.create(0, 0),
                 Position.create(0, 0),
             );
-            return Location.create(filePath, targetRange);
+            return Location.create(pathToFileURL(filePath).href, targetRange);
         }
 
-        const words = getWords(currentLine, position);
-        if (words === null) {
+        if (!reference) {
             return null;
         }
-
-        const [obj, field] = words;
-
-        const importPath = findImportPath(fileContent, obj, currentDir);
-        if (importPath === '') {
-            return null;
-        }
+        const {importPath, field} = reference;
 
         const targetPosition = await getPosition(
             importPath,
@@ -151,6 +150,6 @@ export class CSSModulesDefinitionProvider {
             start: targetPosition,
             end: targetPosition,
         };
-        return Location.create(`file://${importPath}`, targetRange);
+        return Location.create(pathToFileURL(importPath).href, targetRange);
     }
 }

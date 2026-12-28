@@ -3,11 +3,15 @@ import path from 'path';
 import url from 'url';
 import _camelCase from 'lodash.camelcase';
 import {Position} from 'vscode-languageserver-protocol';
-import type {DocumentUri} from 'vscode-languageserver-textdocument';
+import type {
+    DocumentUri,
+    TextDocument,
+} from 'vscode-languageserver-textdocument';
 
 import postcss from 'postcss';
 import type {Comment, Node, Parser, ProcessOptions} from 'postcss';
 
+import {namedImport} from './utils/namedImport';
 import {resolveAliasedImport} from './utils/resolveAliasedImport';
 
 export function getCurrentDirFromUri(uri: DocumentUri) {
@@ -47,11 +51,13 @@ export function findImportPath(
         return '';
     }
 
-    const rawImportedFrom = results[1];
+    return resolveStylePath(results[1], directoryPath);
+}
 
+function resolveStylePath(rawImportedFrom: string, directoryPath: string) {
     // "./style.modules.css" or "../../style.modules.css"
     if (isRelativeFilePath(rawImportedFrom)) {
-        return path.resolve(directoryPath, results[1]);
+        return path.resolve(directoryPath, rawImportedFrom);
     }
 
     return (
@@ -60,6 +66,26 @@ export function findImportPath(
             location: directoryPath,
         }) ?? ''
     );
+}
+
+export function findClassReference(
+    document: TextDocument,
+    line: string,
+    position: Position,
+    directory: string,
+): {importPath: string; field: string} | null {
+    const named = namedImport(document, document.offsetAt(position));
+    if (named) {
+        const importPath = resolveStylePath(named.path, directory);
+        return importPath ? {importPath, field: named.field} : null;
+    }
+
+    const words = getWords(line, position);
+    if (!words) return null;
+    const [obj, field] = words;
+    if (!obj || !field) return null;
+    const importPath = findImportPath(document.getText(), obj, directory);
+    return importPath ? {importPath, field} : null;
 }
 
 export type StringTransformer = (str: string) => string;
