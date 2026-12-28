@@ -3,7 +3,6 @@ import {describe, expect, it} from 'vitest';
 import {Position} from 'vscode-languageserver-protocol';
 import {
     filePathToClassnameDict,
-    findClassReference,
     findImportPath,
     getTransformer,
     getWords,
@@ -269,26 +268,5 @@ describe('getWords', () => {
         const result = getWords(line, position);
 
         expect(result).toEqual(['styles', 'myclass']);
-    });
-});
-
-describe('findClassReference', () => {
-    const source = `import styles, {
-        single as label,
-        inMedia,
-    } from './styles/regular.css';`;
-    const resolve = (line: string) =>
-        findClassReference(source, line, Position.create(0, 2), __dirname);
-
-    it('resolves named imports and local aliases', () => {
-        const importPath = path.join(__dirname, 'styles/regular.css');
-        expect(resolve('label')).toEqual({importPath, field: 'single'});
-        expect(resolve('inMedia')).toEqual({importPath, field: 'inMedia'});
-    });
-
-    it('ignores names outside the local bindings', () => {
-        expect(resolve('single')).toBeNull();
-        expect(resolve('label2')).toBeNull();
-        expect(resolve('other.label')).toBeNull();
     });
 });

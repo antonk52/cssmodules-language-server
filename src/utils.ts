@@ -3,11 +3,15 @@ import path from 'path';
 import url from 'url';
 import _camelCase from 'lodash.camelcase';
 import {Position} from 'vscode-languageserver-protocol';
-import type {DocumentUri} from 'vscode-languageserver-textdocument';
+import type {
+    DocumentUri,
+    TextDocument,
+} from 'vscode-languageserver-textdocument';
 
 import postcss from 'postcss';
 import type {Comment, Node, Parser, ProcessOptions} from 'postcss';
 
+import {namedImport} from './utils/namedImport';
 import {resolveAliasedImport} from './utils/resolveAliasedImport';
 
 export function getCurrentDirFromUri(uri: DocumentUri) {
@@ -65,40 +69,23 @@ function resolveStylePath(rawImportedFrom: string, directoryPath: string) {
 }
 
 export function findClassReference(
-    fileContent: string,
+    document: TextDocument,
     line: string,
     position: Position,
     directory: string,
 ): {importPath: string; field: string} | null {
+    const named = namedImport(document, document.offsetAt(position));
+    if (named) {
+        const importPath = resolveStylePath(named.path, directory);
+        return importPath ? {importPath, field: named.field} : null;
+    }
+
     const words = getWords(line, position);
-    if (words) {
-        const [obj, field] = words;
-        const importPath = findImportPath(fileContent, obj, directory);
-        return importPath ? {importPath, field} : null;
-    }
-
-    // A named import is used directly, without a styles. prefix.
-    const before = line.slice(0, position.character);
-    const after = line.slice(position.character);
-    const prefix = before.match(/[\w$]*$/)?.[0] ?? '';
-    const name = prefix + (after.match(/^[\w$]*/)?.[0] ?? '');
-    if (!name || before[before.length - prefix.length - 1] === '.') {
-        return null;
-    }
-
-    const imports =
-        /^[ \t]*import\s*(?:[\w$]+\s*,\s*)?\{([^{}]*)\}\s*from\s*['"]([^'"\r\n]+\.(?:styl|sass|scss|less|css))['"]/gm;
-    let match: RegExpExecArray | null;
-    while ((match = imports.exec(fileContent)) !== null) {
-        for (const entry of match[1].split(',')) {
-            const [field, local = field] = entry.trim().split(/\s+as\s+/);
-            if (local === name) {
-                const importPath = resolveStylePath(match[2], directory);
-                return importPath ? {importPath, field} : null;
-            }
-        }
-    }
-    return null;
+    if (!words) return null;
+    const [obj, field] = words;
+    if (!obj || !field) return null;
+    const importPath = findImportPath(document.getText(), obj, directory);
+    return importPath ? {importPath, field} : null;
 }
 
 export type StringTransformer = (str: string) => string;

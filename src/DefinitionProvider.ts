@@ -1,4 +1,5 @@
 import path from 'path';
+import {pathToFileURL} from 'url';
 import {
     type Hover,
     Location,
@@ -66,7 +67,7 @@ export class CSSModulesDefinitionProvider {
         const currentDir = getCurrentDirFromUri(textdocument.uri);
 
         const reference = findClassReference(
-            fileContent,
+            textdocument,
             currentLine,
             position,
             currentDir,
@@ -111,8 +112,15 @@ export class CSSModulesDefinitionProvider {
         }
         const currentDir = getCurrentDirFromUri(textdocument.uri);
 
+        const reference = findClassReference(
+            textdocument,
+            currentLine,
+            position,
+            currentDir,
+        );
         const matches = genImportRegExp('(\\S+)').exec(currentLine);
         if (
+            !reference &&
             matches &&
             isImportLineMatch(currentLine, matches, position.character)
         ) {
@@ -121,15 +129,9 @@ export class CSSModulesDefinitionProvider {
                 Position.create(0, 0),
                 Position.create(0, 0),
             );
-            return Location.create(filePath, targetRange);
+            return Location.create(pathToFileURL(filePath).href, targetRange);
         }
 
-        const reference = findClassReference(
-            fileContent,
-            currentLine,
-            position,
-            currentDir,
-        );
         if (!reference) {
             return null;
         }
@@ -148,6 +150,6 @@ export class CSSModulesDefinitionProvider {
             start: targetPosition,
             end: targetPosition,
         };
-        return Location.create(`file://${importPath}`, targetRange);
+        return Location.create(pathToFileURL(importPath).href, targetRange);
     }
 }
