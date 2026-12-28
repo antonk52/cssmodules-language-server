@@ -47,11 +47,13 @@ export function findImportPath(
         return '';
     }
 
-    const rawImportedFrom = results[1];
+    return resolveStylePath(results[1], directoryPath);
+}
 
+function resolveStylePath(rawImportedFrom: string, directoryPath: string) {
     // "./style.modules.css" or "../../style.modules.css"
     if (isRelativeFilePath(rawImportedFrom)) {
-        return path.resolve(directoryPath, results[1]);
+        return path.resolve(directoryPath, rawImportedFrom);
     }
 
     return (
@@ -60,6 +62,43 @@ export function findImportPath(
             location: directoryPath,
         }) ?? ''
     );
+}
+
+export function findClassReference(
+    fileContent: string,
+    line: string,
+    position: Position,
+    directory: string,
+): {importPath: string; field: string} | null {
+    const words = getWords(line, position);
+    if (words) {
+        const [obj, field] = words;
+        const importPath = findImportPath(fileContent, obj, directory);
+        return importPath ? {importPath, field} : null;
+    }
+
+    // A named import is used directly, without a styles. prefix.
+    const before = line.slice(0, position.character);
+    const after = line.slice(position.character);
+    const prefix = before.match(/[\w$]*$/)?.[0] ?? '';
+    const name = prefix + (after.match(/^[\w$]*/)?.[0] ?? '');
+    if (!name || before[before.length - prefix.length - 1] === '.') {
+        return null;
+    }
+
+    const imports =
+        /^[ \t]*import\s*(?:[\w$]+\s*,\s*)?\{([^{}]*)\}\s*from\s*['"]([^'"\r\n]+\.(?:styl|sass|scss|less|css))['"]/gm;
+    let match: RegExpExecArray | null;
+    while ((match = imports.exec(fileContent)) !== null) {
+        for (const entry of match[1].split(',')) {
+            const [field, local = field] = entry.trim().split(/\s+as\s+/);
+            if (local === name) {
+                const importPath = resolveStylePath(match[2], directory);
+                return importPath ? {importPath, field} : null;
+            }
+        }
+    }
+    return null;
 }
 
 export type StringTransformer = (str: string) => string;

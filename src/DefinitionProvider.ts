@@ -12,13 +12,12 @@ import {
     type CamelCaseValues,
     type Classname,
     filePathToClassnameDict,
-    findImportPath,
+    findClassReference,
     genImportRegExp,
     getCurrentDirFromUri,
     getEOL,
     getPosition,
     getTransformer,
-    getWords,
     isImportLineMatch,
     stringifyClassname,
 } from './utils';
@@ -66,17 +65,16 @@ export class CSSModulesDefinitionProvider {
         }
         const currentDir = getCurrentDirFromUri(textdocument.uri);
 
-        const words = getWords(currentLine, position);
-        if (words === null) {
+        const reference = findClassReference(
+            fileContent,
+            currentLine,
+            position,
+            currentDir,
+        );
+        if (!reference) {
             return null;
         }
-
-        const [obj, field] = words;
-
-        const importPath = findImportPath(fileContent, obj, currentDir);
-        if (importPath === '') {
-            return null;
-        }
+        const {importPath, field} = reference;
 
         const dict = await filePathToClassnameDict(
             importPath,
@@ -126,17 +124,16 @@ export class CSSModulesDefinitionProvider {
             return Location.create(filePath, targetRange);
         }
 
-        const words = getWords(currentLine, position);
-        if (words === null) {
+        const reference = findClassReference(
+            fileContent,
+            currentLine,
+            position,
+            currentDir,
+        );
+        if (!reference) {
             return null;
         }
-
-        const [obj, field] = words;
-
-        const importPath = findImportPath(fileContent, obj, currentDir);
-        if (importPath === '') {
-            return null;
-        }
+        const {importPath, field} = reference;
 
         const targetPosition = await getPosition(
             importPath,
